@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Célula Robótica de Fin de Línea · KUKA Paletizador</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  html,body{margin:0;padding:0;overflow:hidden;background:#0b0d10;}
+  *{box-sizing:border-box;}
+  #app{position:relative;width:100vw;height:100vh;overflow:hidden;
+    background:radial-gradient(120% 120% at 50% 0%, #171b21 0%, #0b0d10 70%);
+    font-family:'Barlow',sans-serif;}
+  #stage{position:absolute;inset:0;}
+  .ov{position:absolute;pointer-events:none;}
+  .mono{font-family:'IBM Plex Mono',monospace;}
+  .card{padding:12px 16px;border-radius:10px;border:1px solid rgba(255,255,255,.09);
+    -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);background:rgba(18,21,26,.72);
+    min-width:118px;transition:border-color .3s;}
+  .card .lbl{font-size:10px;letter-spacing:.16em;color:#8b95a0;text-transform:uppercase;font-weight:600;}
+  .card .val{font-size:19px;font-weight:700;margin-top:5px;color:#5f6a75;
+    font-family:'IBM Plex Mono',monospace;transition:color .3s;}
+  .step{display:flex;gap:11px;align-items:flex-start;padding:12px 14px;border-radius:11px;transition:all .3s;
+    background:rgba(18,21,26,.6);border:1px solid rgba(255,255,255,.07);
+    border-left:3px solid rgba(255,255,255,.08);opacity:.62;}
+  .step.on{background:rgba(255,92,0,.13);border:1px solid rgba(255,92,0,.5);
+    border-left:3px solid #FF5C00;box-shadow:0 6px 20px rgba(255,92,0,.15);opacity:1;}
+  .step .n{flex-shrink:0;width:24px;height:24px;border-radius:6px;display:flex;align-items:center;
+    justify-content:center;font-size:13px;font-weight:700;font-family:'IBM Plex Mono',monospace;
+    background:rgba(255,255,255,.08);color:#8b95a0;transition:all .3s;}
+  .step.on .n{background:#FF5C00;color:#111;}
+  .step p{margin:0;font-size:13px;line-height:1.34;color:#dfe4ea;}
+  .step p b{color:#fff;}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stage"></div>
+
+  <!-- Título -->
+  <div class="ov" style="top:26px;left:30px;">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;">
+      <div style="width:11px;height:11px;border-radius:2px;background:#FF5C00;box-shadow:0 0 12px rgba(255,92,0,.7);"></div>
+      <div style="font-size:12px;letter-spacing:.28em;font-weight:600;color:#7d8794;text-transform:uppercase;">Digital Twin · Simulación</div>
+    </div>
+    <h1 style="margin:0;font-size:30px;line-height:1.02;font-weight:800;letter-spacing:.01em;color:#f3f5f7;text-transform:uppercase;">Célula Robótica<br>de Fin de Línea<br>AUTOMA B</h1>
+    <div class="mono" style="margin-top:8px;font-size:14px;font-weight:600;color:#FF5C00;">KUKA KR 120 R3200 PA · Paletizador</div>
+  </div>
+
+  <!-- Badge -->
+  <div class="ov" style="top:30px;right:30px;display:flex;align-items:center;gap:9px;padding:8px 14px;border-radius:999px;background:rgba(18,21,26,.72);border:1px solid rgba(255,255,255,.09);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);">
+    <div style="width:8px;height:8px;border-radius:50%;background:#3ddb7f;box-shadow:0 0 8px #3ddb7f;"></div>
+    <span style="font-size:11px;letter-spacing:.18em;font-weight:600;color:#c3cad2;text-transform:uppercase;">Bucle Automático</span>
+  </div>
+
+  <!-- Pasos -->
+  <div class="ov" style="top:120px;right:30px;width:322px;display:flex;flex-direction:column;gap:9px;">
+    <div style="font-size:11px;letter-spacing:.24em;font-weight:600;color:#6b7580;text-transform:uppercase;margin-bottom:2px;">Lógica de Operación Secuencial</div>
+    <div class="step" id="step1"><div class="n">1</div><p>Un sensor óptico de faja detecta la <b>acumulación de cajas</b> terminadas.</p></div>
+    <div class="step" id="step2"><div class="n">2</div><p>El PLC central envía la señal lógica <b>"Lote Listo para Agarre"</b> al robot.</p></div>
+    <div class="step" id="step3"><div class="n">3</div><p>El KUKA activa su <b>garra neumática de vacío</b> y toma la configuración de cajas.</p></div>
+    <div class="step" id="step4"><div class="n">4</div><p>Ejecución de <b>trayectoria de paletizado</b> por capas alternas (mosaicos cruzados).</p></div>
+  </div>
+
+  <!-- Señales -->
+  <div class="ov" style="bottom:28px;left:30px;display:flex;gap:10px;">
+    <div class="card" id="cardSensor"><div class="lbl">Sensor de Faja</div><div class="val" id="vSensor">—</div></div>
+    <div class="card" id="cardPlc"><div class="lbl">Señal PLC</div><div class="val" id="vPlc">STANDBY</div></div>
+    <div class="card" id="cardVac"><div class="lbl">Garra de Vacío</div><div class="val" id="vVac">OFF</div></div>
+    <div class="card" style="min-width:96px;"><div class="lbl">Capa Actual</div><div class="val" id="vLayer" style="color:#f3f5f7;font-size:22px;">1 / 4</div></div>
+    <div class="card" style="min-width:96px;"><div class="lbl">Cajas Paletizadas</div><div class="val" id="vPlaced" style="color:#FF5C00;font-size:22px;">0 / 16</div></div>
+  </div>
+
+  <!-- Estado -->
+  <div class="ov" style="bottom:32px;right:30px;text-align:right;">
+    <div style="font-size:10px;letter-spacing:.2em;color:#6b7580;text-transform:uppercase;font-weight:600;">Estado del Ciclo</div>
+    <div class="mono" id="vStatus" style="font-size:18px;font-weight:700;color:#f3f5f7;margin-top:4px;">Iniciando ciclo</div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+
+  // ---------- HMI ----------
+  const HMI = {
+    step:1, sensor:'—', plc:'STANDBY', vacuum:'OFF',
+    setStep(n){ if(this.step===n) return; this.step=n; for(let i=1;i<=4;i++) $('step'+i).classList.toggle('on', i===n); },
+    setSensor(on){ const v=on?'ACTIVO':'—'; if(v===this.sensor) return; this.sensor=v;
+      $('vSensor').textContent=v; $('vSensor').style.color=on?'#ff5b52':'#5f6a75';
+      $('cardSensor').style.borderColor=on?'rgba(255,59,48,.55)':'rgba(255,255,255,.09)'; },
+    setPlc(on){ const v=on?'LOTE LISTO':'STANDBY'; if(v===this.plc) return; this.plc=v;
+      $('vPlc').textContent=v; $('vPlc').style.color=on?'#3ddb7f':'#5f6a75';
+      $('cardPlc').style.borderColor=on?'rgba(61,219,127,.5)':'rgba(255,255,255,.09)'; },
+    setVac(on){ const v=on?'ON':'OFF'; if(v===this.vacuum) return; this.vacuum=v;
+      $('vVac').textContent=v; $('vVac').style.color=on?'#FF5C00':'#5f6a75';
+      $('cardVac').style.borderColor=on?'rgba(255,92,0,.55)':'rgba(255,255,255,.09)'; },
+    setLayer(t){ $('vLayer').textContent=t; },
+    setPlaced(t){ $('vPlaced').textContent=t; },
+    setStatus(t){ $('vStatus').textContent=t; },
+  };
+
+  // ---------- Scene ----------
+  const mount = $('stage');
+  let W = mount.clientWidth, H = mount.clientHeight;
+
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(0x0b0d10, 14, 30);
+
+  const camera = new THREE.PerspectiveCamera(42, W/H, 0.1, 100);
+
+  const renderer = new THREE.WebGLRenderer({antialias:true});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+  renderer.setSize(W,H);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
+  mount.appendChild(renderer.domElement);
+
+  // Lights
+  scene.add(new THREE.HemisphereLight(0x9fb2c8, 0x2b2f36, 0.55));
+  const key = new THREE.DirectionalLight(0xffffff, 1.15);
+  key.position.set(5.5, 9, 5); key.castShadow = true; key.shadow.mapSize.set(2048,2048);
+  const sc = key.shadow.camera; sc.near=1; sc.far=30; sc.left=-9; sc.right=9; sc.top=9; sc.bottom=-9;
+  key.shadow.bias = -0.0004; scene.add(key);
+  const fill = new THREE.DirectionalLight(0x9db4d0, 0.35); fill.position.set(-6,5,-4); scene.add(fill);
+  const rim  = new THREE.DirectionalLight(0xffb27a, 0.25); rim.position.set(-3,4,-7); scene.add(rim);
+
+  // Floor + cell
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(60,60), new THREE.MeshStandardMaterial({color:0x15181c,roughness:.98}));
+  floor.rotation.x=-Math.PI/2; floor.receiveShadow=true; scene.add(floor);
+  const plat = new THREE.Mesh(new THREE.BoxGeometry(10,0.06,8), new THREE.MeshStandardMaterial({color:0x23272d,roughness:.95}));
+  plat.position.set(0,0.03,0); plat.receiveShadow=true; scene.add(plat);
+  const hz = new THREE.MeshStandardMaterial({color:0xF2B21B,roughness:.7,emissive:0x2a1f00,emissiveIntensity:.3});
+  const mkBar=(w,d,x,z)=>{const b=new THREE.Mesh(new THREE.BoxGeometry(w,0.02,d),hz);b.position.set(x,0.075,z);b.receiveShadow=true;scene.add(b);};
+  mkBar(9.4,0.12,0,3.7); mkBar(9.4,0.12,0,-3.7); mkBar(0.12,7.5,4.7,0); mkBar(0.12,7.5,-4.7,0);
+  const grid = new THREE.GridHelper(10,20,0x2c313a,0x21252b); grid.position.y=0.065; grid.material.opacity=.4; grid.material.transparent=true; scene.add(grid);
+
+  // Materials
+  const matWhite  = new THREE.MeshStandardMaterial({color:0xeef0f2,roughness:.42,metalness:.08});
+  const matOrange = new THREE.MeshStandardMaterial({color:0xFF5C00,roughness:.4,metalness:.15});
+  const matDark   = new THREE.MeshStandardMaterial({color:0x2a2d33,roughness:.55,metalness:.4});
+  const matBlack  = new THREE.MeshStandardMaterial({color:0x161719,roughness:.5,metalness:.5});
+  const matSteel  = new THREE.MeshStandardMaterial({color:0x6d7580,roughness:.35,metalness:.7});
+
+  // Robot params
+  const Hs=1.35, L1=1.3, L2=1.3, toolLen=0.35;
+  const palletC={x:1.85,y:0,z:0.1};
+
+  const robot=new THREE.Group(); scene.add(robot);
+  const ped=new THREE.Mesh(new THREE.CylinderGeometry(0.58,0.66,0.5,32), matDark); ped.position.y=0.25; ped.castShadow=true; ped.receiveShadow=true; robot.add(ped);
+  const ring=new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.5,0.12,32), matOrange); ring.position.y=0.55; ring.castShadow=true; robot.add(ring);
+
+  const col=new THREE.Group(); col.position.y=0.61; robot.add(col);
+  const colBody=new THREE.Mesh(new THREE.CylinderGeometry(0.42,0.5,0.55,28), matWhite); colBody.position.y=0.34; colBody.castShadow=true; col.add(colBody);
+  const shoulderHub=new THREE.Mesh(new THREE.CylinderGeometry(0.26,0.26,0.5,24), matBlack); shoulderHub.rotation.x=Math.PI/2; shoulderHub.position.y=Hs-0.61; col.add(shoulderHub);
+  const strip=new THREE.Mesh(new THREE.BoxGeometry(0.02,0.3,0.5), matOrange); strip.position.set(0.42,0.34,0); col.add(strip);
+
+  const shoulder=new THREE.Group(); shoulder.position.y=Hs-0.61; col.add(shoulder);
+  const lower=new THREE.Mesh(new THREE.BoxGeometry(0.3,L1,0.34), matOrange); lower.position.y=L1/2; lower.castShadow=true; shoulder.add(lower);
+  const lowCapA=new THREE.Mesh(new THREE.CylinderGeometry(0.2,0.2,0.36,20), matWhite); lowCapA.rotation.x=Math.PI/2; shoulder.add(lowCapA);
+
+  const elbow=new THREE.Group(); elbow.position.y=L1; shoulder.add(elbow);
+  const elbowHub=new THREE.Mesh(new THREE.CylinderGeometry(0.2,0.2,0.34,20), matBlack); elbowHub.rotation.x=Math.PI/2; elbow.add(elbowHub);
+  const upper=new THREE.Mesh(new THREE.BoxGeometry(0.24,L2,0.28), matWhite); upper.position.y=L2/2; upper.castShadow=true; elbow.add(upper);
+  const upStripe=new THREE.Mesh(new THREE.BoxGeometry(0.26,L2*0.5,0.05), matOrange); upStripe.position.set(0,L2/2,0.15); elbow.add(upStripe);
+
+  const wrist=new THREE.Group(); wrist.position.y=L2; elbow.add(wrist);
+  const wristHub=new THREE.Mesh(new THREE.CylinderGeometry(0.16,0.16,0.28,18), matBlack); wristHub.rotation.x=Math.PI/2; wrist.add(wristHub);
+
+  const grip=new THREE.Group(); wrist.add(grip);
+  const arm2=new THREE.Mesh(new THREE.BoxGeometry(0.12,toolLen,0.12), matSteel); arm2.position.y=-toolLen/2; arm2.castShadow=true; grip.add(arm2);
+  const plate=new THREE.Mesh(new THREE.BoxGeometry(0.66,0.08,0.42), matDark); plate.position.y=-toolLen; plate.castShadow=true; grip.add(plate);
+  const cupMat=new THREE.MeshStandardMaterial({color:0x1c1d20,roughness:.6});
+  [[-0.22,-0.13],[0.22,-0.13],[-0.22,0.13],[0.22,0.13]].forEach(([cx,cz])=>{
+    const cup=new THREE.Mesh(new THREE.CylinderGeometry(0.075,0.1,0.09,16), cupMat);
+    cup.position.set(cx,-toolLen-0.085,cz); grip.add(cup);
+  });
+  const vLight=new THREE.Mesh(new THREE.SphereGeometry(0.05,12,12), new THREE.MeshStandardMaterial({color:0x333,emissive:0x000000}));
+  vLight.position.set(0.3,-toolLen+0.02,0.18); grip.add(vLight);
+
+  // Conveyor
+  const conv=new THREE.Group(); scene.add(conv);
+  const beltTop=0.85;
+  const frame=new THREE.Mesh(new THREE.BoxGeometry(3.5,0.5,0.9), matDark); frame.position.set(-3.1,beltTop-0.28,0); frame.castShadow=true; frame.receiveShadow=true; conv.add(frame);
+  const belt=new THREE.Mesh(new THREE.BoxGeometry(3.5,0.06,0.8), new THREE.MeshStandardMaterial({color:0x1a1c20,roughness:.85})); belt.position.set(-3.1,beltTop,0); belt.receiveShadow=true; conv.add(belt);
+  [[-4.6,0.32],[-1.6,0.32]].forEach(([x])=>{ [0.3,-0.3].forEach(zz=>{
+    const leg=new THREE.Mesh(new THREE.BoxGeometry(0.1,beltTop-0.28,0.1), matSteel); leg.position.set(x,(beltTop-0.28)/2,zz); leg.castShadow=true; conv.add(leg);
+  });});
+  const rollers=[];
+  for(let i=0;i<9;i++){ const rl=new THREE.Mesh(new THREE.CylinderGeometry(0.08,0.08,0.82,12), matSteel); rl.rotation.x=Math.PI/2; rl.position.set(-4.55+i*0.37,beltTop+0.04,0); conv.add(rl); rollers.push(rl); }
+
+  // Optical sensor
+  const postMat=new THREE.MeshStandardMaterial({color:0xF2B21B,roughness:.6});
+  const p1=new THREE.Mesh(new THREE.BoxGeometry(0.09,0.55,0.09),postMat); p1.position.set(-1.9,beltTop+0.28,0.5); p1.castShadow=true; scene.add(p1);
+  const p2=new THREE.Mesh(new THREE.BoxGeometry(0.09,0.55,0.09),postMat); p2.position.set(-1.9,beltTop+0.28,-0.5); p2.castShadow=true; scene.add(p2);
+  const emitter=new THREE.Mesh(new THREE.BoxGeometry(0.12,0.12,0.06), matBlack); emitter.position.set(-1.9,beltTop+0.4,0.46); scene.add(emitter);
+  const beam=new THREE.Mesh(new THREE.CylinderGeometry(0.012,0.012,1.0,8), new THREE.MeshBasicMaterial({color:0x3ddb7f,transparent:true,opacity:0.6}));
+  beam.rotation.x=Math.PI/2; beam.position.set(-1.9,beltTop+0.4,0); scene.add(beam);
+
+  // Pallet
+  const pallet=new THREE.Group(); pallet.position.set(palletC.x,0,palletC.z); scene.add(pallet);
+  const woodMat=new THREE.MeshStandardMaterial({color:0x9c7a4d,roughness:.9});
+  const deck=new THREE.Mesh(new THREE.BoxGeometry(1.25,0.06,1.15),woodMat); deck.position.y=0.22; deck.castShadow=true; deck.receiveShadow=true; pallet.add(deck);
+  for(let i=-1;i<=1;i++){ const bl=new THREE.Mesh(new THREE.BoxGeometry(0.16,0.16,1.15),woodMat); bl.position.set(i*0.5,0.11,0); bl.castShadow=true; pallet.add(bl); }
+  const skid=new THREE.Mesh(new THREE.BoxGeometry(1.25,0.03,1.15),woodMat); skid.position.y=0.015; pallet.add(skid);
+  const palletBoxGroup=new THREE.Group(); scene.add(palletBoxGroup);
+
+  // Box factory
+  function mkBox(w,h,d){
+    const shades=[0xc9a26a,0xceaa73,0xc39a60,0xd2b07c];
+    const c=shades[Math.floor(Math.random()*shades.length)];
+    const box=new THREE.Mesh(new THREE.BoxGeometry(w,h,d), new THREE.MeshStandardMaterial({color:c,roughness:.92,metalness:.02}));
+    box.castShadow=true; box.receiveShadow=true;
+    const tape=new THREE.Mesh(new THREE.BoxGeometry(0.04,h+0.002,d+0.002), new THREE.MeshStandardMaterial({color:0xb98a4e,roughness:.8}));
+    box.add(tape);
+    return box;
+  }
+  const slotToPos = slot => ({x:-1.55-slot*0.78, y:1.025, z:0.0});
+
+  // Supply boxes
+  let supply=[];
+  for(let s=1;s<=4;s++){ const b=mkBox(0.6,0.35,0.3); b.userData.slot=s; const p=slotToPos(s); b.position.set(p.x,p.y,p.z); scene.add(b); supply.push(b); }
+
+  // ---------- Kinematics ----------
+  function solveIK(r,y){
+    const a=L1,b=L2, dx=r, dy=y-Hs;
+    let cos2=(dx*dx+dy*dy-a*a-b*b)/(2*a*b); cos2=Math.max(-1,Math.min(1,cos2));
+    const th2=Math.acos(cos2);
+    const k1=a+b*Math.cos(th2), k2=b*Math.sin(th2);
+    const th1=Math.atan2(dy,dx)-Math.atan2(k2,k1);
+    const phi1=th1-Math.PI/2, phi2=th1+th2-Math.PI/2;
+    return {shoulder:phi1, elbow:th2, wrist:-phi2};
+  }
+  function applyPose(wp){
+    col.rotation.y=-wp.ang;
+    const ik=solveIK(wp.r,wp.y);
+    shoulder.rotation.z=ik.shoulder; elbow.rotation.z=ik.elbow; wrist.rotation.z=ik.wrist;
+  }
+
+  // Cross-stack (pinwheel) placement for box n
+  function getPlace(n){
+    const layer=Math.floor(n/4), k=n%4;
+    const base=[{u:-0.15,v:0.30,rot:0},{u:0.30,v:0.15,rot:Math.PI/2},{u:0.15,v:-0.30,rot:0},{u:-0.30,v:-0.15,rot:Math.PI/2}];
+    let p=Object.assign({},base[k]);
+    if(layer%2===1){ p={u:-p.v,v:p.u,rot:(p.rot+Math.PI/2)%Math.PI}; }
+    const wx=palletC.x+p.u, wz=palletC.z+p.v, boxTop=0.25+(layer+1)*0.35;
+    return {ang:Math.atan2(wz,wx), r:Math.hypot(wx,wz), y:boxTop, cx:wx, cz:wz, cy:boxTop-0.175, rotY:p.rot, layer};
+  }
+
+  // ---------- State machine ----------
+  const HOME={ang:1.3,r:0.85,y:1.95};
+  const abovePick={ang:Math.PI,r:1.55,y:1.80};
+  const pick={ang:Math.PI,r:1.55,y:1.20};
+
+  let carried=null, placeInfo=null, aPlace=null, place=null;
+  let boxIndex=0, phaseIndex=0, phaseT=0, curWp=HOME, feedP=0, mode='run', resetT=0;
+  const speed=1.75;
+
+  function grabBox(){
+    let front=null,fi=-1,min=99;
+    supply.forEach((b,i)=>{ if(b.userData.slot<min){min=b.userData.slot;front=b;fi=i;} });
+    if(front){
+      grip.attach(front); carried=front; supply.splice(fi,1);
+      const nb=mkBox(0.6,0.35,0.3); nb.userData.slot=4; const p=slotToPos(4); nb.position.set(p.x,p.y,p.z); scene.add(nb); supply.push(nb);
+    }
+  }
+  function releaseBox(){
+    if(!carried) return;
+    palletBoxGroup.add(carried);
+    carried.position.set(placeInfo.cx,placeInfo.cy,placeInfo.cz);
+    carried.rotation.set(0,placeInfo.rotY,0);
+    carried=null;
+  }
+
+  const phases=[
+    {name:'FEED', dur:1.3, enter(){ wpFrom=curWp; wpTo=HOME; HMI.setStep(1); HMI.setStatus('Alimentación de faja'); }, exit(){ supply.forEach(b=>b.userData.slot-=1); feedP=0; }},
+    {name:'DETECT', dur:0.5, enter(){ wpFrom=HOME; wpTo=HOME; HMI.setStep(2); HMI.setPlc(true); HMI.setStatus('Señal PLC recibida'); }},
+    {name:'APPROACH', dur:0.75, enter(){ wpFrom=HOME; wpTo=abovePick; HMI.setStep(3); HMI.setStatus('Aproximación a agarre'); }},
+    {name:'DESCEND', dur:0.5, enter(){ wpFrom=abovePick; wpTo=pick; }},
+    {name:'GRAB', dur:0.45, enter(){ wpFrom=pick; wpTo=pick; grabBox(); HMI.setVac(true); HMI.setSensor(false); HMI.setPlc(false); HMI.setStatus('Vacío activado'); }},
+    {name:'LIFT', dur:0.5, enter(){ wpFrom=pick; wpTo=abovePick; }},
+    {name:'TRANSFER', dur:0.95, enter(){ const p=getPlace(boxIndex); aPlace={ang:p.ang,r:p.r,y:2.0}; place={ang:p.ang,r:p.r,y:p.y}; placeInfo=p; wpFrom=abovePick; wpTo=aPlace; HMI.setStep(4); HMI.setLayer((p.layer+1)+' / 4'); HMI.setStatus('Trayectoria de paletizado'); }},
+    {name:'PLACE_DESCEND', dur:0.55, enter(){ wpFrom=aPlace; wpTo=place; }},
+    {name:'RELEASE', dur:0.4, enter(){ wpFrom=place; wpTo=place; releaseBox(); HMI.setVac(false); HMI.setPlaced((boxIndex+1)+' / 16'); }},
+    {name:'RETRACT', dur:0.55, enter(){ wpFrom=place; wpTo=aPlace; }, exit(){ boxIndex++; if(boxIndex>=16){ mode='reset'; resetT=0; HMI.setStatus('Pallet completo'); } }},
+  ];
+  let wpFrom=HOME, wpTo=HOME;
+  phases[0].enter();
+  applyPose(HOME);
+
+  // ---------- Loop ----------
+  const clock=new THREE.Clock();
+  let camAngle=0;
+  const ease=t=>t*t*(3-2*t);
+  const lerp=(a,b,t)=>a+(b-a)*t;
+  const lerpWp=(A,B,t)=>({ang:lerp(A.ang,B.ang,t),r:lerp(A.r,B.r,t),y:lerp(A.y,B.y,t)});
+
+  function animate(){
+    requestAnimationFrame(animate);
+    const dt=Math.min(clock.getDelta(),0.05);
+    rollers.forEach(r=>r.rotation.y+=dt*4);
+
+    if(mode==='reset'){
+      resetT+=dt; applyPose(HOME); curWp=HOME;
+      if(resetT>1.8){
+        while(palletBoxGroup.children.length){ palletBoxGroup.remove(palletBoxGroup.children[0]); }
+        boxIndex=0; phaseIndex=0; phaseT=0; mode='run';
+        HMI.setPlaced('0 / 16'); HMI.setLayer('1 / 4'); HMI.setSensor(false); HMI.setPlc(false); HMI.setVac(false);
+        phases[0].enter();
+      }
+    } else {
+      phaseT+=dt*speed;
+      let ph=phases[phaseIndex];
+      while(phaseT>=ph.dur){
+        phaseT-=ph.dur;
+        if(ph.exit) ph.exit();
+        curWp=wpTo;
+        phaseIndex=(phaseIndex+1)%phases.length;
+        if(mode!=='run') break;
+        ph=phases[phaseIndex];
+        if(ph.enter) ph.enter();
+      }
+      if(mode==='run'){
+        const t=ease(Math.min(phaseT/ph.dur,1));
+        const wp=lerpWp(wpFrom,wpTo,t);
+        applyPose(wp); curWp=wp;
+      }
+    }
+
+    // supply positions + sensor
+    let minEff=99;
+    const inFeed = mode==='run' && phases[phaseIndex].name==='FEED';
+    supply.forEach(b=>{ const eff=b.userData.slot-(inFeed?feedP:0); b.position.x=slotToPos(eff).x; if(eff<minEff)minEff=eff; });
+    if(inFeed){ feedP=Math.min(phaseT/phases[phaseIndex].dur,1); }
+    const sensorOn = mode==='run' && minEff<0.85 && (inFeed || phases[phaseIndex].name==='DETECT');
+    beam.material.color.setHex(sensorOn?0xff3b30:0x3ddb7f);
+    beam.material.opacity=sensorOn?0.9:0.5;
+    if(inFeed && minEff<0.85) HMI.setSensor(true);
+
+    // vacuum light
+    const vac=HMI.vacuum==='ON';
+    vLight.material.emissive.setHex(vac?0xFF5C00:0x000000);
+    vLight.material.emissiveIntensity=vac?1.6:0;
+
+    // camera
+    camAngle+=dt*0.04;
+    const a=0.85+0.32*Math.sin(camAngle), rad=6.6, cy=4.0;
+    camera.position.set(Math.cos(a)*rad, cy, Math.sin(a)*rad+0.5);
+    camera.lookAt(0.15,1.05,0.15);
+
+    renderer.render(scene,camera);
+  }
+  animate();
+
+  window.addEventListener('resize',()=>{
+    W=mount.clientWidth; H=mount.clientHeight;
+    camera.aspect=W/H; camera.updateProjectionMatrix(); renderer.setSize(W,H);
+  });
+})();
+</script>
+</body>
+</html>
